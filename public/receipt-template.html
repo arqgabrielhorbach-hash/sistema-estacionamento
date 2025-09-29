@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Recibo de Estacionamento</title>
+    <style>
+        body {
+            font-family: monospace;
+            font-size: 10px;
+            width: 200px;
+            margin: 0 auto;
+            text-align: center;
+        }
+        img {
+            width: 200px;
+            margin-bottom: 10px;
+        }
+        p {
+            margin: 2px 0;
+        }
+    </style>
+</head>
+<body>
+    <div style="font-family: 'monospace', monospace; font-size: 10px; width: 200px; margin: 0 auto; text-align: center;">
+        <img src="https://files.manuscdn.com/user_upload_by_module/session_file/310519663167076529/OMXysbRtKKLowUIC.png" alt="EI Pinheiro" style="width: 200px; margin-bottom: 10px;" />
+        <p>Rua Pinheiro Machado, 2314</p>
+        <p>Centro | Caxias do Sul-RS</p>
+        <p>CNPJ 62.215.724/0001-00</p>
+        <p style="margin-bottom: 5px;"></p>
+        <p style="text-align: right;" id="current-date">DATA_HORA</p>
+        <p>____________________________________</p>
+        <p id="entry-time">Entrada: ENTRADA</p>
+        <p id="exit-time">Saída: SAIDA</p>
+        <p id="duration">Permanência: TEMPO</p>
+        <p>____________________________________</p>
+        <p id="total-amount">Valor Total: VALOR</p>
+        <p id="payment-method">Forma Pagamento: PAGAMENTO</p>
+        <p>____________________________________</p>
+        <p>SEM VALOR FISCAL</p>
+    </div>
+
+    <script>
+        // Esta função será chamada quando a página for carregada
+        window.onload = function() {
+            // Obter parâmetros da URL
+            const urlParams = new URLSearchParams(window.location.search);
+            
+            // Atualizar os elementos com os valores dos parâmetros
+            document.getElementById('current-date').textContent = urlParams.get('date') || new Date().toLocaleString('pt-BR');
+            document.getElementById('entry-time').textContent = 'Entrada: ' + (urlParams.get('entry') || '--:--');
+            document.getElementById('exit-time').textContent = 'Saída: ' + (urlParams.get('exit') || '--:--');
+            document.getElementById('duration').textContent = 'Permanência: ' + (urlParams.get('duration') || '--');
+            document.getElementById('total-amount').textContent = 'Valor Total: R$ ' + (urlParams.get('amount') || '0.00');
+            document.getElementById('payment-method').textContent = 'Forma Pagamento: ' + (urlParams.get('payment') || '--');
+            
+            // Imprimir automaticamente após carregar
+            setTimeout(function() {
+                window.print();
+            }, 500);
+        };
+    </script>
+</body>
+</html>

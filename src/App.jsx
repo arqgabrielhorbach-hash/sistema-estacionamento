@@ -5,7 +5,7 @@ import { Input } from '@/components/ui/input.jsx'
 import { Label } from '@/components/ui/label.jsx'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs.jsx'
 import { Badge } from '@/components/ui/badge.jsx'
-import { Clock, Car, Settings, Calculator, FileText, AlertCircle, CheckCircle, Trash2 } from 'lucide-react'
+import { Clock, Car, Settings, Calculator, FileText, AlertCircle, CheckCircle, Trash2, Printer } from 'lucide-react'
 import logoEIPinheiro from './assets/logo-pinheiro.png'
 import './App.css'
 
@@ -18,6 +18,8 @@ function App() {
   const [dailyRecords, setDailyRecords] = useState([])
   const [debugInfo, setDebugInfo] = useState('')
   const [showSuccess, setShowSuccess] = useState(false)
+  const [showPrintConfirm, setShowPrintConfirm] = useState(false)
+  const [currentRecord, setCurrentRecord] = useState(null)
 
   // Carregar dados salvos do localStorage
   useEffect(() => {
@@ -166,12 +168,35 @@ function App() {
         timestamp: new Date().toLocaleString('pt-BR'),
         date: new Date().toLocaleDateString('pt-BR')
       };
+      
+      // Salvar o registro atual para impressão
+      setCurrentRecord(newRecord);
+      
+      // Adicionar o registro à lista
       setDailyRecords((prevRecords) => [...prevRecords, newRecord]);
-      resetCalculation();
-      setPaymentMethod("");
-      setShowSuccess(true);
-      setTimeout(() => setShowSuccess(false), 3000);
+      
+      // Mostrar diálogo de confirmação de impressão
+      setShowPrintConfirm(true);
     }
+  };
+
+  const handlePrintConfirm = () => {
+    if (currentRecord) {
+      printReceipt(currentRecord);
+    }
+    setShowPrintConfirm(false);
+    resetCalculation();
+    setPaymentMethod("");
+    setShowSuccess(true);
+    setTimeout(() => setShowSuccess(false), 3000);
+  };
+
+  const handlePrintCancel = () => {
+    setShowPrintConfirm(false);
+    resetCalculation();
+    setPaymentMethod("");
+    setShowSuccess(true);
+    setTimeout(() => setShowSuccess(false), 3000);
   };
 
   const resetCalculation = () => {
@@ -224,9 +249,28 @@ function App() {
       setDailyRecords(prev => prev.filter(record => record.id !== id));
     }
   };
+  
+  const printReceipt = (record) => {
+    // Criar URL com parâmetros para o template de recibo
+    const receiptUrl = `/receipt-template.html?entry=${encodeURIComponent(record.entryTime)}&exit=${encodeURIComponent(record.exitTime)}&duration=${encodeURIComponent(formatTime(record.totalMinutes))}&amount=${encodeURIComponent(record.totalAmount.toFixed(2))}&payment=${encodeURIComponent(record.paymentMethod)}&date=${encodeURIComponent(record.timestamp)}`;
+    
+    // Abrir em uma nova janela
+    const printWindow = window.open(receiptUrl, '_blank');
+    
+    // Fechar a janela após a impressão
+    if (printWindow) {
+      printWindow.onafterprint = function() {
+        printWindow.close();
+      };
+    }
+  };
+  
+  const handlePrintReceipt = (record) => {
+    printReceipt(record);
+  };
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-blue-50 to-indigo-100 p-4">
+    <div className="min-h-screen bg-gray-100 p-4">
       <div className="max-w-4xl mx-auto">
         {/* Header com Logo */}
         <div className="text-center mb-8">
@@ -246,24 +290,51 @@ function App() {
             <span className="text-green-800">Pagamento confirmado com sucesso!</span>
           </div>
         )}
+        
+        {/* Diálogo de Confirmação de Impressão */}
+        {showPrintConfirm && (
+          <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
+            <div className="bg-white p-6 rounded-lg shadow-lg max-w-md w-full">
+              <div className="flex items-center gap-2 mb-4">
+                <Printer className="w-5 h-5 text-blue-600" />
+                <h3 className="text-lg font-semibold">Imprimir Recibo</h3>
+              </div>
+              <p className="mb-6 text-gray-600">Deseja imprimir o comprovante de pagamento?</p>
+              <div className="flex justify-end gap-2">
+                <button 
+                  onClick={handlePrintCancel}
+                  className="px-4 py-2 border border-gray-300 rounded-md hover:bg-gray-50"
+                >
+                  Não
+                </button>
+                <button 
+                  onClick={handlePrintConfirm}
+                  className="px-4 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-700"
+                >
+                  Sim, Imprimir
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
 
         <Tabs defaultValue="calculator" className="w-full">
           <TabsList className="grid w-full grid-cols-3 mb-6">
             <TabsTrigger value="calculator" className="flex items-center gap-2">
               <Calculator className="w-4 h-4" />
-              Calculadora
-            </TabsTrigger>
-            <TabsTrigger value="settings" className="flex items-center gap-2">
-              <Settings className="w-4 h-4" />
-              Configurações
+              Saídas
             </TabsTrigger>
             <TabsTrigger value="records" className="flex items-center gap-2">
               <FileText className="w-4 h-4" />
               Registros ({dailyRecords.length})
             </TabsTrigger>
+            <TabsTrigger value="settings" className="flex items-center gap-2">
+              <Settings className="w-4 h-4" />
+              Configurações
+            </TabsTrigger>
           </TabsList>
 
-          {/* Aba Calculadora */}
+          {/* Aba Saídas (antiga Calculadora) */}
           <TabsContent value="calculator">
             <div className="grid gap-6 md:grid-cols-2">
               {/* Card de Entrada de Dados */}
@@ -402,68 +473,6 @@ function App() {
             </div>
           </TabsContent>
 
-          {/* Aba Configurações */}
-          <TabsContent value="settings">
-            <Card className="shadow-lg max-w-md mx-auto">
-              <CardHeader>
-                <CardTitle className="flex items-center gap-2">
-                  <Settings className="w-5 h-5 text-gray-600" />
-                  Configurações de Preço
-                </CardTitle>
-                <CardDescription>
-                  Ajuste o valor cobrado por período de 15 minutos
-                </CardDescription>
-              </CardHeader>
-              <CardContent className="space-y-4">
-                <div className="space-y-2">
-                  <Label htmlFor="price">Preço por Período (15 minutos)</Label>
-                  <div className="relative">
-                    <span className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-500">
-                      R$
-                    </span>
-                    <Input
-                      id="price"
-                      type="number"
-                      step="0.01"
-                      min="0"
-                      value={pricePerPeriod}
-                      onChange={(e) => setPricePerPeriod(parseFloat(e.target.value) || 0)}
-                      className="pl-10 text-lg"
-                    />
-                  </div>
-                </div>
-
-                <div className="p-4 bg-gray-50 rounded-lg">
-                  <h4 className="font-semibold mb-2">Simulação de Preços</h4>
-                  <div className="space-y-1 text-sm">
-                    <div className="flex justify-between">
-                      <span>15 min:</span>
-                      <span>R$ {pricePerPeriod.toFixed(2)}</span>
-                    </div>
-                    <div className="flex justify-between">
-                      <span>30 min:</span>
-                      <span>R$ {(pricePerPeriod * 2).toFixed(2)}</span>
-                    </div>
-                    <div className="flex justify-between">
-                      <span>1 hora:</span>
-                      <span>R$ {(pricePerPeriod * 4).toFixed(2)}</span>
-                    </div>
-                    <div className="flex justify-between">
-                      <span>2 horas:</span>
-                      <span>R$ {(pricePerPeriod * 8).toFixed(2)}</span>
-                    </div>
-                  </div>
-                </div>
-
-                <div className="text-xs text-gray-500">
-                  <p>• O valor será aplicado imediatamente aos cálculos</p>
-                  <p>• Recomendado: R$ 3,00 a R$ 8,00 por período</p>
-                  <p>• Configurações são salvas automaticamente</p>
-                </div>
-              </CardContent>
-            </Card>
-          </TabsContent>
-
           {/* Aba Registros do Dia */}
           <TabsContent value="records">
             <Card className="shadow-lg">
@@ -551,7 +560,15 @@ function App() {
                               <td className="px-4 py-4 whitespace-nowrap text-sm text-gray-900">
                                 <Badge variant="outline">{record.paymentMethod}</Badge>
                               </td>
-                              <td className="px-4 py-4 whitespace-nowrap text-sm text-gray-900">
+                              <td className="px-4 py-4 whitespace-nowrap text-sm text-gray-900 flex gap-2">
+                                <Button
+                                  onClick={() => handlePrintReceipt(record)}
+                                  variant="ghost"
+                                  size="sm"
+                                  className="text-blue-600 hover:text-blue-800 hover:bg-blue-50"
+                                >
+                                  <Printer className="w-4 h-4" />
+                                </Button>
                                 <Button
                                   onClick={() => deleteRecord(record.id)}
                                   variant="ghost"
@@ -574,6 +591,68 @@ function App() {
                     <p className="text-sm mt-1">Os registros aparecerão aqui após confirmar pagamentos.</p>
                   </div>
                 )}
+              </CardContent>
+            </Card>
+          </TabsContent>
+
+          {/* Aba Configurações */}
+          <TabsContent value="settings">
+            <Card className="shadow-lg max-w-md mx-auto">
+              <CardHeader>
+                <CardTitle className="flex items-center gap-2">
+                  <Settings className="w-5 h-5 text-gray-600" />
+                  Configurações de Preço
+                </CardTitle>
+                <CardDescription>
+                  Ajuste o valor cobrado por período de 15 minutos
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                <div className="space-y-2">
+                  <Label htmlFor="price">Preço por Período (15 minutos)</Label>
+                  <div className="relative">
+                    <span className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-500">
+                      R$
+                    </span>
+                    <Input
+                      id="price"
+                      type="number"
+                      step="0.01"
+                      min="0"
+                      value={pricePerPeriod}
+                      onChange={(e) => setPricePerPeriod(parseFloat(e.target.value) || 0)}
+                      className="pl-10 text-lg"
+                    />
+                  </div>
+                </div>
+
+                <div className="p-4 bg-gray-50 rounded-lg">
+                  <h4 className="font-semibold mb-2">Simulação de Preços</h4>
+                  <div className="space-y-1 text-sm">
+                    <div className="flex justify-between">
+                      <span>15 min:</span>
+                      <span>R$ {pricePerPeriod.toFixed(2)}</span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span>30 min:</span>
+                      <span>R$ {(pricePerPeriod * 2).toFixed(2)}</span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span>1 hora:</span>
+                      <span>R$ {(pricePerPeriod * 4).toFixed(2)}</span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span>2 horas:</span>
+                      <span>R$ {(pricePerPeriod * 8).toFixed(2)}</span>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="text-xs text-gray-500">
+                  <p>• O valor será aplicado imediatamente aos cálculos</p>
+                  <p>• Recomendado: R$ 3,00 a R$ 8,00 por período</p>
+                  <p>• Configurações são salvas automaticamente</p>
+                </div>
               </CardContent>
             </Card>
           </TabsContent>
