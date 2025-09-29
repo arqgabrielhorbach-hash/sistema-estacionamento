@@ -1,0 +1,475 @@
+import { useState, useEffect } from 'react'
+import { Button } from '@/components/ui/button.jsx'
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card.jsx'
+import { Input } from '@/components/ui/input.jsx'
+import { Label } from '@/components/ui/label.jsx'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs.jsx'
+import { Badge } from '@/components/ui/badge.jsx'
+import { Clock, Car, Settings, Calculator, FileText } from 'lucide-react'
+import logoEIPinheiro from './assets/logo-pinheiro.png'
+import './App.css'
+
+function App() {
+  const [entryTime, setEntryTime] = useState('')
+  const [currentTime, setCurrentTime] = useState('')
+    const [pricePerPeriod, setPricePerPeriod] = useState(3.00)
+
+  const [calculationResult, setCalculationResult] = useState(null)
+  const [paymentMethod, setPaymentMethod] = useState("")
+  const [dailyRecords, setDailyRecords] = useState([])
+
+  // Atualizar horário atual a cada segundo
+  useEffect(() => {
+    const updateCurrentTime = () => {
+      const now = new Date()
+      const options = {
+        hour: '2-digit',
+        minute: '2-digit',
+        hourCycle: 'h23',
+        timeZone: 'America/Sao_Paulo'
+      };
+      const timeString = now.toLocaleTimeString('pt-BR', options);
+      setCurrentTime(timeString)
+    }
+
+    updateCurrentTime()
+    const interval = setInterval(updateCurrentTime, 1000)
+
+    return () => clearInterval(interval)
+  }, [])
+
+  // Calcular valor quando horário de entrada mudar
+  useEffect(() => {
+    if (entryTime && currentTime) {
+      calculateAmount()
+    } else {
+      setCalculationResult(null)
+    }
+  }, [entryTime, currentTime, pricePerPeriod])
+
+  const calculateAmount = () => {
+    if (!entryTime || !currentTime) return
+
+    try {
+      const [entryHour, entryMinute] = entryTime.split(':').map(Number)
+      const [currentHour, currentMinute] = currentTime.split(':').map(Number)
+
+      // Criar objetos Date para hoje
+      const entryDate = new Date()
+      entryDate.setHours(entryHour, entryMinute, 0, 0)
+
+      const currentDate = new Date()
+      currentDate.setHours(currentHour, currentMinute, 0, 0)
+
+      // Se o horário atual for menor que o de entrada, assumir que é do dia seguinte
+      if (currentDate < entryDate) {
+        currentDate.setDate(currentDate.getDate() + 1)
+      }
+
+      const diffMs = currentDate - entryDate
+      const diffMinutes = Math.floor(diffMs / (1000 * 60))
+
+      // Garantir que não seja negativo
+      if (diffMinutes < 0) return
+
+      // Calcular períodos de 15 minutos com tolerância de 5 minutos
+      let periods = 0;
+      if (diffMinutes > 0) {
+        const fullPeriods = Math.floor(diffMinutes / 15);
+        const remainingMinutes = diffMinutes % 15;
+        if (remainingMinutes <= 5) {
+          periods = fullPeriods > 0 ? fullPeriods : 1; // Mínimo de 1 período se houver tempo
+        } else {
+          periods = fullPeriods + 1;
+        }
+      } else {
+        periods = 0; // Se o tempo for 0 ou negativo, 0 períodos
+      }
+      // Garantir um mínimo de 1 período se houver tempo de permanência
+      if (diffMinutes > 0 && periods === 0) {
+        periods = 1;
+      }
+      const amount = periods * pricePerPeriod
+
+      setCalculationResult({
+        totalMinutes: diffMinutes,
+        periods: periods,
+        totalAmount: amount
+      })
+
+    } catch (error) {
+      console.error('Erro no cálculo:', error)
+      setCalculationResult(null)
+    }
+  }
+
+  const formatTime = (minutes) => {
+    const hours = Math.floor(minutes / 60)
+    const mins = minutes % 60
+    return `${hours}h ${mins}min`
+  }
+
+  const handleConfirmPayment = () => {
+    if (calculationResult && entryTime && currentTime && paymentMethod) {
+      const newRecord = {
+        id: Date.now(),
+        entryTime: entryTime,
+        exitTime: currentTime,
+        totalAmount: calculationResult.totalAmount,
+        paymentMethod: paymentMethod,
+        totalMinutes: calculationResult.totalMinutes,
+        periods: calculationResult.periods,
+      };
+      setDailyRecords((prevRecords) => [...prevRecords, newRecord]);
+      resetCalculation();
+      setPaymentMethod(""); // Resetar a forma de pagamento após a confirmação
+    }
+  };
+
+  const resetCalculation = () => {
+    setEntryTime("")
+    setCalculationResult(null)
+  }
+
+  const getTotalDailyAmount = () => {
+    return dailyRecords.reduce((total, record) => total + record.totalAmount, 0)
+  }
+
+  const getTotalAmountByPaymentMethod = (method) => {
+    return dailyRecords
+      .filter((record) => record.paymentMethod === method)
+      .reduce((total, record) => total + record.totalAmount, 0)
+  }
+
+  const handleExportToCSV = () => {
+    if (dailyRecords.length === 0) {
+      alert("Não há registros para exportar.");
+      return;
+    }
+
+    const headers = ["ID", "Hora de Entrada", "Hora de Saída", "Tempo Total (min)", "Períodos (15min)", "Valor Total", "Forma de Pagamento"];
+    const csvContent = "data:text/csv;charset=utf-8," 
+      + headers.join(";") + "\n"
+      + dailyRecords.map(record => 
+          `${record.id};${record.entryTime};${record.exitTime};${record.totalMinutes};${record.periods};${record.totalAmount.toFixed(2).replace(".", ",")};${record.paymentMethod}`
+        ).join("\n");
+
+    const encodedUri = encodeURI(csvContent);
+    const link = document.createElement("a");
+    link.setAttribute("href", encodedUri);
+    link.setAttribute("download", `registros_estacionamento_${new Date().toLocaleDateString("pt-BR")}.csv`);
+    document.body.appendChild(link); // Required for Firefox
+    link.click();
+    document.body.removeChild(link); // Clean up
+  };
+
+  return (
+    <div className="min-h-screen bg-gradient-to-br from-blue-50 to-indigo-100 p-4">
+      <div className="max-w-4xl mx-auto">
+        {/* Header com Logo */}
+        <div className="text-center mb-8">
+          <div className="flex items-center justify-center mb-4">
+            <img 
+              src={logoEIPinheiro} 
+              alt="EI Pinheiro - Estacionamento Rotativo" 
+              className="h-20 object-contain"
+            />
+          </div>
+        </div>
+
+        <Tabs defaultValue="calculator" className="w-full">
+          <TabsList className="grid w-full grid-cols-3 mb-6">
+            <TabsTrigger value="calculator" className="flex items-center gap-2">
+              <Calculator className="w-4 h-4" />
+              Calculadora
+            </TabsTrigger>
+            <TabsTrigger value="settings" className="flex items-center gap-2">
+              <Settings className="w-4 h-4" />
+              Configurações
+            </TabsTrigger>
+            <TabsTrigger value="records" className="flex items-center gap-2">
+              <FileText className="w-4 h-4" />
+              Registros do Dia
+            </TabsTrigger>
+          </TabsList>
+
+          {/* Aba Calculadora */}
+          <TabsContent value="calculator">
+            <div className="grid gap-6 md:grid-cols-2">
+              {/* Card de Entrada de Dados */}
+              <Card className="shadow-lg">
+                <CardHeader>
+                  <CardTitle className="flex items-center gap-2">
+                    <Car className="w-5 h-5 text-blue-600" />
+                    Dados do Veículo
+                  </CardTitle>
+                  <CardDescription>
+                    Informe o horário de entrada do veículo
+                  </CardDescription>
+                </CardHeader>
+                <CardContent className="space-y-4">
+                  <div className="space-y-2">
+                    <Label htmlFor="entry-time">Horário de Entrada</Label>
+                    <Input
+                      id="entry-time"
+                      type="time"
+                      value={entryTime}
+                      onChange={(e) => setEntryTime(e.target.value)}
+                      className="text-lg"
+                    />
+                  </div>
+
+                  <div className="space-y-2">
+                    <Label>Horário Atual</Label>
+                    <div className="flex items-center gap-2 p-3 bg-gray-50 rounded-md">
+                      <Clock className="w-4 h-4 text-gray-500" />
+                      <span className="text-lg font-mono">{currentTime}</span>
+                      <Badge variant="secondary">Automático</Badge>
+                    </div>
+                  </div>
+
+                  <Button 
+                    onClick={resetCalculation} 
+                    variant="outline" 
+                    className="w-full"
+                  >
+                    Limpar Dados
+                  </Button>
+                </CardContent>
+              </Card>
+
+              {/* Card de Resultado */}
+              <Card className="shadow-lg">
+                <CardHeader>
+                  <CardTitle className="flex items-center gap-2">
+                    <Calculator className="w-5 h-5 text-green-600" />
+                    Cálculo do Valor
+                  </CardTitle>
+                  <CardDescription>
+                    Valor a ser cobrado pelo estacionamento
+                  </CardDescription>
+                </CardHeader>
+                <CardContent className="space-y-4">
+                  {calculationResult ? (
+                    <>
+                      <div className="grid grid-cols-2 gap-4 text-sm">
+                        <div className="p-3 bg-blue-50 rounded-md">
+                          <p className="text-gray-600">Tempo Total</p>
+                          <p className="font-semibold text-blue-700">
+                            {formatTime(calculationResult.totalMinutes)}
+                          </p>
+                        </div>
+                        <div className="p-3 bg-purple-50 rounded-md">
+                          <p className="text-gray-600">Períodos (15min)</p>
+                          <p className="font-semibold text-purple-700">
+                            {calculationResult.periods} período{calculationResult.periods !== 1 ? 's' : ''}
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="p-4 bg-green-50 rounded-lg border-2 border-green-200">
+                        <p className="text-sm text-gray-600 mb-1">Valor Total</p>
+                        <p className="text-3xl font-bold text-green-700">
+                          R$ {calculationResult.totalAmount.toFixed(2)}
+                        </p>
+                      </div>
+
+                      <div className="space-y-2">
+                        <Label htmlFor="payment-method">Forma de Pagamento</Label>
+                        <select
+                          id="payment-method"
+                          value={paymentMethod}
+                          onChange={(e) => setPaymentMethod(e.target.value)}
+                          className="block w-full p-2 border border-gray-300 rounded-md shadow-sm focus:ring-blue-500 focus:border-blue-500"
+                        >
+                          <option value="">Selecione...</option>
+                          <option value="PIX">PIX</option>
+                          <option value="DÉBITO">Débito</option>
+                          <option value="CRÉDITO">Crédito</option>
+                          <option value="DINHEIRO">Dinheiro</option>
+                        </select>
+                      </div>
+
+                      <Button 
+                        onClick={handleConfirmPayment} 
+                        disabled={!paymentMethod} 
+                        className="w-full bg-blue-600 hover:bg-blue-700 text-white"
+                      >
+                        Confirmar Pagamento
+                      </Button>
+
+                      <div className="text-xs text-gray-500 space-y-1">
+                        <p>• Cobrança a cada 15 minutos</p>
+                        <p>• Tolerância de 5 minutos por período</p>
+                        <p>• Valor por período: R$ {pricePerPeriod.toFixed(2)}</p>
+                      </div>
+                    </>
+                  ) : (
+                    <div className="text-center py-8 text-gray-500">
+                      <Clock className="w-12 h-12 mx-auto mb-3 opacity-50" />
+                      <p>Informe o horário de entrada para calcular o valor</p>
+                    </div>
+                  )}
+                </CardContent>
+              </Card>
+            </div>
+          </TabsContent>
+
+          {/* Aba Configurações */}
+          <TabsContent value="settings">
+            <Card className="shadow-lg max-w-md mx-auto">
+              <CardHeader>
+                <CardTitle className="flex items-center gap-2">
+                  <Settings className="w-5 h-5 text-gray-600" />
+                  Configurações de Preço
+                </CardTitle>
+                <CardDescription>
+                  Ajuste o valor cobrado por período de 15 minutos
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                <div className="space-y-2">
+                  <Label htmlFor="price">Preço por Período (15 minutos)</Label>
+                  <div className="relative">
+                    <span className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-500">
+                      R$
+                    </span>
+                    <Input
+                      id="price"
+                      type="number"
+                      step="0.01"
+                      min="0"
+                      value={pricePerPeriod}
+                      onChange={(e) => setPricePerPeriod(parseFloat(e.target.value) || 0)}
+                      className="pl-10 text-lg"
+                    />
+                  </div>
+                </div>
+
+                <div className="p-4 bg-gray-50 rounded-lg">
+                  <h4 className="font-semibold mb-2">Simulação de Preços</h4>
+                  <div className="space-y-1 text-sm">
+                    <div className="flex justify-between">
+                      <span>15 min:</span>
+                      <span>R$ {pricePerPeriod.toFixed(2)}</span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span>30 min:</span>
+                      <span>R$ {(pricePerPeriod * 2).toFixed(2)}</span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span>1 hora:</span>
+                      <span>R$ {(pricePerPeriod * 4).toFixed(2)}</span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span>2 horas:</span>
+                      <span>R$ {(pricePerPeriod * 8).toFixed(2)}</span>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="text-xs text-gray-500">
+                  <p>• O valor será aplicado imediatamente aos cálculos</p>
+                  <p>• Recomendado: R$ 3,00 a R$ 8,00 por período</p>
+                </div>
+              </CardContent>
+            </Card>
+          </TabsContent>
+
+          {/* Aba Registros do Dia */}
+          <TabsContent value="records">
+            <Card className="shadow-lg">
+              <CardHeader>
+                <CardTitle className="flex items-center gap-2">
+                  <FileText className="w-5 h-5 text-gray-600" />
+                  Registros do Dia
+                </CardTitle>
+                <CardDescription>
+                  Histórico de pagamentos registrados hoje
+                </CardDescription>
+              </CardHeader>
+              <CardContent>
+                {dailyRecords.length > 0 ? (
+                  <>
+                    <div className="mb-4 p-4 bg-green-50 rounded-lg border border-green-200">
+                      <div className="flex justify-between items-center">
+                        <span className="text-sm text-gray-600">Total do Dia:</span>
+                        <span className="text-2xl font-bold text-green-700">
+                          R$ {getTotalDailyAmount().toFixed(2)}
+                        </span>
+                      </div>
+                      <div className="text-xs text-gray-500 mt-1">
+                        {dailyRecords.length} registro{dailyRecords.length !== 1 ? 's' : ''}
+                      </div>
+                    </div>
+                    <Button 
+                      onClick={handleExportToCSV} 
+                      className="w-full mt-4 bg-blue-600 hover:bg-blue-700 text-white"
+                    >
+                      Exportar para CSV
+                    </Button>
+
+                    <div className="mb-4 p-4 bg-gray-50 rounded-lg border border-gray-200">
+                      <h4 className="font-semibold mb-2">Totais por Forma de Pagamento</h4>
+                      <div className="space-y-1 text-sm">
+                        <div className="flex justify-between">
+                          <span>PIX:</span>
+                          <span>R$ {getTotalAmountByPaymentMethod("PIX").toFixed(2)}</span>
+                        </div>
+                        <div className="flex justify-between">
+                          <span>Débito:</span>
+                          <span>R$ {getTotalAmountByPaymentMethod("DÉBITO").toFixed(2)}</span>
+                        </div>
+                        <div className="flex justify-between">
+                          <span>Crédito:</span>
+                          <span>R$ {getTotalAmountByPaymentMethod("CRÉDITO").toFixed(2)}</span>
+                        </div>
+                        <div className="flex justify-between">
+                          <span>Dinheiro:</span>
+                          <span>R$ {getTotalAmountByPaymentMethod("DINHEIRO").toFixed(2)}</span>
+                        </div>
+                      </div>
+                    </div>
+                    
+                    <div className="overflow-x-auto">
+                      <table className="min-w-full divide-y divide-gray-200">
+                        <thead className="bg-gray-50">
+                          <tr>
+                            <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Entrada</th>
+                            <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Saída</th>
+                            <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Tempo</th>
+                            <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Valor</th>
+                            <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Pagamento</th>
+                          </tr>
+                        </thead>
+                        <tbody className="bg-white divide-y divide-gray-200">
+                          {dailyRecords.map((record) => (
+                            <tr key={record.id}>
+                              <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">{record.entryTime}</td>
+                              <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">{record.exitTime}</td>
+                              <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">{formatTime(record.totalMinutes)}</td>
+                              <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">R$ {record.totalAmount.toFixed(2)}</td>
+                              <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">{record.paymentMethod}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </>
+                ) : (
+                  <div className="text-center py-8 text-gray-500">
+                    <FileText className="w-12 h-12 mx-auto mb-3 opacity-50" />
+                    <p>Nenhum registro de pagamento ainda.</p>
+                    <p className="text-sm mt-1">Os registros aparecerão aqui após confirmar pagamentos.</p>
+                  </div>
+                )}
+              </CardContent>
+            </Card>
+          </TabsContent>
+        </Tabs>
+      </div>
+    </div>
+  )
+}
+
+export default App
