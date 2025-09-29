@@ -7,6 +7,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs.j
 import { Badge } from '@/components/ui/badge.jsx'
 import { Clock, Car, Settings, Calculator, FileText, AlertCircle, CheckCircle, Trash2, Printer } from 'lucide-react'
 import logoEIPinheiro from './assets/logo-pinheiro.png'
+import { testRecords } from './testData.js' // Importar dados de teste
 import './App.css'
 
 function App() {
@@ -15,13 +16,14 @@ function App() {
   const [pricePerPeriod, setPricePerPeriod] = useState(3.00)
   const [calculationResult, setCalculationResult] = useState(null)
   const [paymentMethod, setPaymentMethod] = useState("")
+  // Usar dados de teste para desenvolvimento
   const [dailyRecords, setDailyRecords] = useState([])
   const [debugInfo, setDebugInfo] = useState('')
   const [showSuccess, setShowSuccess] = useState(false)
   const [showPrintConfirm, setShowPrintConfirm] = useState(false)
   const [currentRecord, setCurrentRecord] = useState(null)
 
-  // Carregar dados salvos do localStorage
+  // Carregar dados salvos do localStorage ou usar dados de teste
   useEffect(() => {
     const savedRecords = localStorage.getItem('estacionamento-records')
     const savedPrice = localStorage.getItem('estacionamento-price')
@@ -31,7 +33,12 @@ function App() {
         setDailyRecords(JSON.parse(savedRecords))
       } catch (error) {
         console.error('Erro ao carregar registros:', error)
+        // Usar dados de teste se houver erro
+        setDailyRecords(testRecords)
       }
+    } else {
+      // Usar dados de teste se não houver registros salvos
+      setDailyRecords(testRecords)
     }
     
     if (savedPrice) {
@@ -152,6 +159,7 @@ function App() {
   }
 
   const handleEntryTimeChange = (value) => {
+    console.log("Horário de entrada alterado:", value)
     setEntryTime(value)
   }
 
@@ -267,6 +275,30 @@ function App() {
   
   const handlePrintReceipt = (record) => {
     printReceipt(record);
+  };
+
+  // Nova função para imprimir relatório de todos os registros
+  const handlePrintAllRecords = () => {
+    if (dailyRecords.length === 0) {
+      alert("Não há registros para imprimir.");
+      return;
+    }
+
+    // Codificar os dados dos registros para passar via URL
+    const encodedData = encodeURIComponent(JSON.stringify(dailyRecords));
+    
+    // Criar URL para o template de relatório
+    const reportUrl = `/report-template.html?data=${encodedData}`;
+    
+    // Abrir em uma nova janela
+    const printWindow = window.open(reportUrl, '_blank');
+    
+    // Fechar a janela após a impressão
+    if (printWindow) {
+      printWindow.onafterprint = function() {
+        printWindow.close();
+      };
+    }
   };
 
   return (
@@ -500,7 +532,7 @@ function App() {
                       </div>
                     </div>
 
-                    <div className="flex gap-2 mb-4">
+                    <div className="flex flex-wrap gap-2 mb-4">
                       <Button 
                         onClick={handleExportToCSV} 
                         className="flex-1 bg-blue-600 hover:bg-blue-700 text-white"
@@ -508,9 +540,17 @@ function App() {
                         Exportar CSV
                       </Button>
                       <Button 
+                        onClick={handlePrintAllRecords}
+                        className="flex-1 bg-green-600 hover:bg-green-700 text-white flex items-center justify-center gap-1"
+                      >
+                        <Printer className="w-4 h-4" />
+                        Imprimir Relatório
+                      </Button>
+                      <Button 
                         onClick={clearAllRecords} 
                         variant="outline"
                         className="text-red-600 border-red-300 hover:bg-red-50"
+                        type="button"
                       >
                         Limpar Tudo
                       </Button>
@@ -561,22 +601,20 @@ function App() {
                                 <Badge variant="outline">{record.paymentMethod}</Badge>
                               </td>
                               <td className="px-4 py-4 whitespace-nowrap text-sm text-gray-900 flex gap-2">
-                                <Button
+                                <button
                                   onClick={() => handlePrintReceipt(record)}
-                                  variant="ghost"
-                                  size="sm"
-                                  className="text-blue-600 hover:text-blue-800 hover:bg-blue-50"
+                                  className="p-1 text-blue-600 hover:text-blue-800 hover:bg-blue-50 rounded"
+                                  type="button"
                                 >
                                   <Printer className="w-4 h-4" />
-                                </Button>
-                                <Button
+                                </button>
+                                <button
                                   onClick={() => deleteRecord(record.id)}
-                                  variant="ghost"
-                                  size="sm"
-                                  className="text-red-600 hover:text-red-800 hover:bg-red-50"
+                                  className="p-1 text-red-600 hover:text-red-800 hover:bg-red-50 rounded"
+                                  type="button"
                                 >
                                   <Trash2 className="w-4 h-4" />
-                                </Button>
+                                </button>
                               </td>
                             </tr>
                           ))}

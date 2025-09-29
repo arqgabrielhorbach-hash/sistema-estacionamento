@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Visualização do Relatório de Registros</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            max-width: 800px;
+            margin: 0 auto;
+            padding: 20px;
+        }
+        h1 {
+            color: #333;
+        }
+        .preview {
+            border: 1px solid #ddd;
+            padding: 20px;
+            margin: 20px 0;
+            background-color: #f9f9f9;
+        }
+        .button {
+            display: inline-block;
+            background-color: #4CAF50;
+            color: white;
+            padding: 10px 20px;
+            text-align: center;
+            text-decoration: none;
+            font-size: 16px;
+            margin: 10px 0;
+            cursor: pointer;
+            border-radius: 4px;
+        }
+        .note {
+            font-size: 14px;
+            color: #666;
+            margin-top: 20px;
+        }
+    </style>
+</head>
+<body>
+    <h1>Visualização do Relatório de Registros</h1>
+    
+    <p>Esta é uma prévia do relatório de registros para impressoras térmicas de 58mm.</p>
+    
+    <div class="preview">
+        <h2>Prévia do Relatório</h2>
+        <p>Clique no botão abaixo para visualizar o relatório com dados de exemplo:</p>
+        <div id="report-link"></div>
+    </div>
+    
+    <div class="note">
+        <p><strong>Nota:</strong> O relatório está otimizado para impressoras térmicas de 58mm. Ao visualizar no navegador, você pode usar a função de impressão para ver como ficará o layout final.</p>
+    </div>
+    
+    <script src="sample-data.js"></script>
+</body>
+</html>
