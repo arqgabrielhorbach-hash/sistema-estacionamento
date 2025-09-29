@@ -5,18 +5,46 @@ import { Input } from '@/components/ui/input.jsx'
 import { Label } from '@/components/ui/label.jsx'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs.jsx'
 import { Badge } from '@/components/ui/badge.jsx'
-import { Clock, Car, Settings, Calculator, FileText } from 'lucide-react'
+import { Clock, Car, Settings, Calculator, FileText, AlertCircle, CheckCircle, Trash2 } from 'lucide-react'
 import logoEIPinheiro from './assets/logo-pinheiro.png'
 import './App.css'
 
 function App() {
   const [entryTime, setEntryTime] = useState('')
   const [currentTime, setCurrentTime] = useState('')
-    const [pricePerPeriod, setPricePerPeriod] = useState(3.00)
-
+  const [pricePerPeriod, setPricePerPeriod] = useState(3.00)
   const [calculationResult, setCalculationResult] = useState(null)
   const [paymentMethod, setPaymentMethod] = useState("")
   const [dailyRecords, setDailyRecords] = useState([])
+  const [debugInfo, setDebugInfo] = useState('')
+  const [showSuccess, setShowSuccess] = useState(false)
+
+  // Carregar dados salvos do localStorage
+  useEffect(() => {
+    const savedRecords = localStorage.getItem('estacionamento-records')
+    const savedPrice = localStorage.getItem('estacionamento-price')
+    
+    if (savedRecords) {
+      try {
+        setDailyRecords(JSON.parse(savedRecords))
+      } catch (error) {
+        console.error('Erro ao carregar registros:', error)
+      }
+    }
+    
+    if (savedPrice) {
+      setPricePerPeriod(parseFloat(savedPrice))
+    }
+  }, [])
+
+  // Salvar dados no localStorage
+  useEffect(() => {
+    localStorage.setItem('estacionamento-records', JSON.stringify(dailyRecords))
+  }, [dailyRecords])
+
+  useEffect(() => {
+    localStorage.setItem('estacionamento-price', pricePerPeriod.toString())
+  }, [pricePerPeriod])
 
   // Atualizar horário atual a cada segundo
   useEffect(() => {
@@ -44,11 +72,14 @@ function App() {
       calculateAmount()
     } else {
       setCalculationResult(null)
+      setDebugInfo('')
     }
   }, [entryTime, currentTime, pricePerPeriod])
 
   const calculateAmount = () => {
-    if (!entryTime || !currentTime) return
+    if (!entryTime || !currentTime) {
+      return
+    }
 
     try {
       const [entryHour, entryMinute] = entryTime.split(':').map(Number)
@@ -70,7 +101,10 @@ function App() {
       const diffMinutes = Math.floor(diffMs / (1000 * 60))
 
       // Garantir que não seja negativo
-      if (diffMinutes < 0) return
+      if (diffMinutes < 0) {
+        setDebugInfo(`Erro: Horário de entrada (${entryTime}) é posterior ao horário atual (${currentTime})`)
+        return
+      }
 
       // Calcular períodos de 15 minutos com tolerância de 5 minutos
       let periods = 0;
@@ -85,21 +119,27 @@ function App() {
       } else {
         periods = 0; // Se o tempo for 0 ou negativo, 0 períodos
       }
+      
       // Garantir um mínimo de 1 período se houver tempo de permanência
       if (diffMinutes > 0 && periods === 0) {
         periods = 1;
       }
+      
       const amount = periods * pricePerPeriod
 
-      setCalculationResult({
+      const result = {
         totalMinutes: diffMinutes,
         periods: periods,
         totalAmount: amount
-      })
+      }
+
+      setCalculationResult(result)
+      setDebugInfo(`Cálculo: ${diffMinutes}min = ${periods} período(s) × R$${pricePerPeriod.toFixed(2)} = R$${amount.toFixed(2)}`)
 
     } catch (error) {
       console.error('Erro no cálculo:', error)
       setCalculationResult(null)
+      setDebugInfo(`Erro no cálculo: ${error.message}`)
     }
   }
 
@@ -107,6 +147,10 @@ function App() {
     const hours = Math.floor(minutes / 60)
     const mins = minutes % 60
     return `${hours}h ${mins}min`
+  }
+
+  const handleEntryTimeChange = (value) => {
+    setEntryTime(value)
   }
 
   const handleConfirmPayment = () => {
@@ -119,16 +163,21 @@ function App() {
         paymentMethod: paymentMethod,
         totalMinutes: calculationResult.totalMinutes,
         periods: calculationResult.periods,
+        timestamp: new Date().toLocaleString('pt-BR'),
+        date: new Date().toLocaleDateString('pt-BR')
       };
       setDailyRecords((prevRecords) => [...prevRecords, newRecord]);
       resetCalculation();
-      setPaymentMethod(""); // Resetar a forma de pagamento após a confirmação
+      setPaymentMethod("");
+      setShowSuccess(true);
+      setTimeout(() => setShowSuccess(false), 3000);
     }
   };
 
   const resetCalculation = () => {
     setEntryTime("")
     setCalculationResult(null)
+    setDebugInfo('')
   }
 
   const getTotalDailyAmount = () => {
@@ -147,20 +196,33 @@ function App() {
       return;
     }
 
-    const headers = ["ID", "Hora de Entrada", "Hora de Saída", "Tempo Total (min)", "Períodos (15min)", "Valor Total", "Forma de Pagamento"];
+    const headers = ["ID", "Data", "Hora de Entrada", "Hora de Saída", "Tempo Total (min)", "Períodos (15min)", "Valor Total", "Forma de Pagamento", "Data/Hora Registro"];
     const csvContent = "data:text/csv;charset=utf-8," 
       + headers.join(";") + "\n"
       + dailyRecords.map(record => 
-          `${record.id};${record.entryTime};${record.exitTime};${record.totalMinutes};${record.periods};${record.totalAmount.toFixed(2).replace(".", ",")};${record.paymentMethod}`
+          `${record.id};${record.date || new Date().toLocaleDateString('pt-BR')};${record.entryTime};${record.exitTime};${record.totalMinutes};${record.periods};${record.totalAmount.toFixed(2).replace(".", ",")};${record.paymentMethod};${record.timestamp}`
         ).join("\n");
 
     const encodedUri = encodeURI(csvContent);
     const link = document.createElement("a");
     link.setAttribute("href", encodedUri);
-    link.setAttribute("download", `registros_estacionamento_${new Date().toLocaleDateString("pt-BR")}.csv`);
-    document.body.appendChild(link); // Required for Firefox
+    link.setAttribute("download", `registros_estacionamento_${new Date().toLocaleDateString("pt-BR").replace(/\//g, "-")}.csv`);
+    document.body.appendChild(link);
     link.click();
-    document.body.removeChild(link); // Clean up
+    document.body.removeChild(link);
+  };
+
+  const clearAllRecords = () => {
+    if (window.confirm("Tem certeza que deseja limpar todos os registros do dia?")) {
+      setDailyRecords([]);
+      localStorage.removeItem('estacionamento-records');
+    }
+  };
+
+  const deleteRecord = (id) => {
+    if (window.confirm("Tem certeza que deseja excluir este registro?")) {
+      setDailyRecords(prev => prev.filter(record => record.id !== id));
+    }
   };
 
   return (
@@ -177,6 +239,14 @@ function App() {
           </div>
         </div>
 
+        {/* Mensagem de Sucesso */}
+        {showSuccess && (
+          <div className="mb-6 p-4 bg-green-50 border border-green-200 rounded-lg flex items-center gap-2">
+            <CheckCircle className="w-5 h-5 text-green-600" />
+            <span className="text-green-800">Pagamento confirmado com sucesso!</span>
+          </div>
+        )}
+
         <Tabs defaultValue="calculator" className="w-full">
           <TabsList className="grid w-full grid-cols-3 mb-6">
             <TabsTrigger value="calculator" className="flex items-center gap-2">
@@ -189,7 +259,7 @@ function App() {
             </TabsTrigger>
             <TabsTrigger value="records" className="flex items-center gap-2">
               <FileText className="w-4 h-4" />
-              Registros do Dia
+              Registros ({dailyRecords.length})
             </TabsTrigger>
           </TabsList>
 
@@ -214,8 +284,11 @@ function App() {
                       id="entry-time"
                       type="time"
                       value={entryTime}
-                      onChange={(e) => setEntryTime(e.target.value)}
+                      onChange={(e) => handleEntryTimeChange(e.target.value)}
+                      onInput={(e) => handleEntryTimeChange(e.target.value)}
+                      onBlur={(e) => handleEntryTimeChange(e.target.value)}
                       className="text-lg"
+                      placeholder="--:--"
                     />
                   </div>
 
@@ -227,6 +300,15 @@ function App() {
                       <Badge variant="secondary">Automático</Badge>
                     </div>
                   </div>
+
+                  {debugInfo && (
+                    <div className="p-3 bg-yellow-50 border border-yellow-200 rounded-md">
+                      <div className="flex items-start gap-2">
+                        <AlertCircle className="w-4 h-4 text-yellow-600 mt-0.5" />
+                        <span className="text-sm text-yellow-800">{debugInfo}</span>
+                      </div>
+                    </div>
+                  )}
 
                   <Button 
                     onClick={resetCalculation} 
@@ -293,7 +375,7 @@ function App() {
                       <Button 
                         onClick={handleConfirmPayment} 
                         disabled={!paymentMethod} 
-                        className="w-full bg-blue-600 hover:bg-blue-700 text-white"
+                        className="w-full bg-blue-600 hover:bg-blue-700 text-white disabled:opacity-50"
                       >
                         Confirmar Pagamento
                       </Button>
@@ -308,6 +390,11 @@ function App() {
                     <div className="text-center py-8 text-gray-500">
                       <Clock className="w-12 h-12 mx-auto mb-3 opacity-50" />
                       <p>Informe o horário de entrada para calcular o valor</p>
+                      {entryTime && (
+                        <p className="text-sm mt-2">
+                          Aguardando cálculo para entrada às {entryTime}...
+                        </p>
+                      )}
                     </div>
                   )}
                 </CardContent>
@@ -371,6 +458,7 @@ function App() {
                 <div className="text-xs text-gray-500">
                   <p>• O valor será aplicado imediatamente aos cálculos</p>
                   <p>• Recomendado: R$ 3,00 a R$ 8,00 por período</p>
+                  <p>• Configurações são salvas automaticamente</p>
                 </div>
               </CardContent>
             </Card>
@@ -385,7 +473,7 @@ function App() {
                   Registros do Dia
                 </CardTitle>
                 <CardDescription>
-                  Histórico de pagamentos registrados hoje
+                  Histórico de pagamentos registrados
                 </CardDescription>
               </CardHeader>
               <CardContent>
@@ -393,7 +481,7 @@ function App() {
                   <>
                     <div className="mb-4 p-4 bg-green-50 rounded-lg border border-green-200">
                       <div className="flex justify-between items-center">
-                        <span className="text-sm text-gray-600">Total do Dia:</span>
+                        <span className="text-sm text-gray-600">Total Arrecadado:</span>
                         <span className="text-2xl font-bold text-green-700">
                           R$ {getTotalDailyAmount().toFixed(2)}
                         </span>
@@ -402,31 +490,41 @@ function App() {
                         {dailyRecords.length} registro{dailyRecords.length !== 1 ? 's' : ''}
                       </div>
                     </div>
-                    <Button 
-                      onClick={handleExportToCSV} 
-                      className="w-full mt-4 bg-blue-600 hover:bg-blue-700 text-white"
-                    >
-                      Exportar para CSV
-                    </Button>
+
+                    <div className="flex gap-2 mb-4">
+                      <Button 
+                        onClick={handleExportToCSV} 
+                        className="flex-1 bg-blue-600 hover:bg-blue-700 text-white"
+                      >
+                        Exportar CSV
+                      </Button>
+                      <Button 
+                        onClick={clearAllRecords} 
+                        variant="outline"
+                        className="text-red-600 border-red-300 hover:bg-red-50"
+                      >
+                        Limpar Tudo
+                      </Button>
+                    </div>
 
                     <div className="mb-4 p-4 bg-gray-50 rounded-lg border border-gray-200">
                       <h4 className="font-semibold mb-2">Totais por Forma de Pagamento</h4>
-                      <div className="space-y-1 text-sm">
+                      <div className="grid grid-cols-2 gap-2 text-sm">
                         <div className="flex justify-between">
                           <span>PIX:</span>
-                          <span>R$ {getTotalAmountByPaymentMethod("PIX").toFixed(2)}</span>
+                          <span className="font-medium">R$ {getTotalAmountByPaymentMethod("PIX").toFixed(2)}</span>
                         </div>
                         <div className="flex justify-between">
                           <span>Débito:</span>
-                          <span>R$ {getTotalAmountByPaymentMethod("DÉBITO").toFixed(2)}</span>
+                          <span className="font-medium">R$ {getTotalAmountByPaymentMethod("DÉBITO").toFixed(2)}</span>
                         </div>
                         <div className="flex justify-between">
                           <span>Crédito:</span>
-                          <span>R$ {getTotalAmountByPaymentMethod("CRÉDITO").toFixed(2)}</span>
+                          <span className="font-medium">R$ {getTotalAmountByPaymentMethod("CRÉDITO").toFixed(2)}</span>
                         </div>
                         <div className="flex justify-between">
                           <span>Dinheiro:</span>
-                          <span>R$ {getTotalAmountByPaymentMethod("DINHEIRO").toFixed(2)}</span>
+                          <span className="font-medium">R$ {getTotalAmountByPaymentMethod("DINHEIRO").toFixed(2)}</span>
                         </div>
                       </div>
                     </div>
@@ -435,21 +533,34 @@ function App() {
                       <table className="min-w-full divide-y divide-gray-200">
                         <thead className="bg-gray-50">
                           <tr>
-                            <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Entrada</th>
-                            <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Saída</th>
-                            <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Tempo</th>
-                            <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Valor</th>
-                            <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Pagamento</th>
+                            <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Entrada</th>
+                            <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Saída</th>
+                            <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Tempo</th>
+                            <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Valor</th>
+                            <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Pagamento</th>
+                            <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Ações</th>
                           </tr>
                         </thead>
                         <tbody className="bg-white divide-y divide-gray-200">
                           {dailyRecords.map((record) => (
-                            <tr key={record.id}>
-                              <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">{record.entryTime}</td>
-                              <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">{record.exitTime}</td>
-                              <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">{formatTime(record.totalMinutes)}</td>
-                              <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">R$ {record.totalAmount.toFixed(2)}</td>
-                              <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">{record.paymentMethod}</td>
+                            <tr key={record.id} className="hover:bg-gray-50">
+                              <td className="px-4 py-4 whitespace-nowrap text-sm text-gray-900">{record.entryTime}</td>
+                              <td className="px-4 py-4 whitespace-nowrap text-sm text-gray-900">{record.exitTime}</td>
+                              <td className="px-4 py-4 whitespace-nowrap text-sm text-gray-900">{formatTime(record.totalMinutes)}</td>
+                              <td className="px-4 py-4 whitespace-nowrap text-sm font-medium text-gray-900">R$ {record.totalAmount.toFixed(2)}</td>
+                              <td className="px-4 py-4 whitespace-nowrap text-sm text-gray-900">
+                                <Badge variant="outline">{record.paymentMethod}</Badge>
+                              </td>
+                              <td className="px-4 py-4 whitespace-nowrap text-sm text-gray-900">
+                                <Button
+                                  onClick={() => deleteRecord(record.id)}
+                                  variant="ghost"
+                                  size="sm"
+                                  className="text-red-600 hover:text-red-800 hover:bg-red-50"
+                                >
+                                  <Trash2 className="w-4 h-4" />
+                                </Button>
+                              </td>
                             </tr>
                           ))}
                         </tbody>
