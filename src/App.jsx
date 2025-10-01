@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { Button } from '@/components/ui/button.jsx'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card.jsx'
 import { Input } from '@/components/ui/input.jsx'
@@ -8,6 +8,7 @@ import { Badge } from '@/components/ui/badge.jsx'
 import { Clock, Car, Settings, Calculator, FileText, AlertCircle, CheckCircle, Trash2, Printer } from 'lucide-react'
 import logoEIPinheiro from './assets/logo-pinheiro.png'
 import { testRecords } from './testData.js' // Importar dados de teste
+import { LayoutEditor } from './components/LayoutEditor.jsx'
 import './App.css'
 
 function App() {
@@ -22,6 +23,44 @@ function App() {
   const [showSuccess, setShowSuccess] = useState(false)
   const [showPrintConfirm, setShowPrintConfirm] = useState(false)
   const [currentRecord, setCurrentRecord] = useState(null)
+  
+  // Estados para configurações de impressão
+  const [printers, setPrinters] = useState([])
+  const [printSettings, setPrintSettings] = useState({
+    receiptPrinter: '',
+    reportPrinter: '',
+    autoPrintReceipt: false,
+    autoPrintReport: false
+  })
+  
+  // Estados para configurações de layout
+  const [receiptLayout, setReceiptLayout] = useState({
+    showLogo: true,
+    logoUrl: 'https://files.manuscdn.com/user_upload_by_module/session_file/310519663167076529/OMXysbRtKKLowUIC.png',
+    headerLine1: 'Rua Pinheiro Machado, 2314',
+    headerLine2: 'Centro | Caxias do Sul-RS',
+    headerLine3: 'CNPJ 62.215.724/0001-00',
+    footerText: 'SEM VALOR FISCAL',
+    fontSize: '10px',
+    showTimestamp: true,
+    customHTML: '' // HTML customizado salvo
+  })
+  
+  const [reportLayout, setReportLayout] = useState({
+    showLogo: true,
+    logoUrl: 'https://files.manuscdn.com/user_upload_by_module/session_file/310519663167076529/OMXysbRtKKLowUIC.png',
+    title: 'Relatório de Estacionamento',
+    headerLine1: 'Rua Pinheiro Machado, 2314',
+    headerLine2: 'Centro | Caxias do Sul-RS',
+    headerLine3: 'CNPJ 62.215.724/0001-00',
+    fontSize: '9px',
+    showDate: true,
+    customHTML: '' // HTML customizado salvo
+  })
+  
+  const [previewMode, setPreviewMode] = useState('receipt') // 'receipt' ou 'report'
+  const [showReceiptEditor, setShowReceiptEditor] = useState(false)
+  const [showReportEditor, setShowReportEditor] = useState(false)
 
   // Carregar dados salvos do localStorage ou usar dados de teste
   useEffect(() => {
@@ -73,6 +112,13 @@ function App() {
     const interval = setInterval(updateCurrentTime, 1000)
 
     return () => clearInterval(interval)
+  }, [])
+
+  // Carregar impressoras e configurações de impressão
+  useEffect(() => {
+    loadPrinters();
+    loadPrintSettings();
+    loadLayouts();
   }, [])
 
   // Calcular valor quando horário de entrada mudar
@@ -192,6 +238,7 @@ function App() {
     if (currentRecord) {
       printReceipt(currentRecord);
     }
+    
     setShowPrintConfirm(false);
     resetCalculation();
     setPaymentMethod("");
@@ -258,18 +305,324 @@ function App() {
     }
   };
   
-  const printReceipt = (record) => {
-    // Criar URL com parâmetros para o template de recibo
-    const receiptUrl = `/receipt-template.html?entry=${encodeURIComponent(record.entryTime)}&exit=${encodeURIComponent(record.exitTime)}&duration=${encodeURIComponent(formatTime(record.totalMinutes))}&amount=${encodeURIComponent(record.totalAmount.toFixed(2))}&payment=${encodeURIComponent(record.paymentMethod)}&date=${encodeURIComponent(record.timestamp)}`;
+  // Funções de gerenciamento de impressão
+  const loadPrinters = async () => {
+    if (window.electronAPI) {
+      try {
+        const printerList = await window.electronAPI.getPrinters();
+        setPrinters(printerList);
+      } catch (error) {
+        console.error('Erro ao carregar impressoras:', error);
+      }
+    }
+  };
+
+  const loadPrintSettings = async () => {
+    if (window.electronAPI) {
+      try {
+        const settings = await window.electronAPI.loadPrintSettings();
+        if (settings) {
+          setPrintSettings(settings);
+          console.log('Configurações de impressão carregadas:', settings);
+        }
+      } catch (error) {
+        console.error('Erro ao carregar configurações:', error);
+      }
+    }
+  };
+
+  const handlePrintSettingChange = async (key, value) => {
+    const newSettings = { ...printSettings, [key]: value };
+    setPrintSettings(newSettings);
     
-    // Abrir em uma nova janela
-    const printWindow = window.open(receiptUrl, '_blank');
+    if (window.electronAPI) {
+      try {
+        await window.electronAPI.savePrintSettings(newSettings);
+        console.log('Configurações salvas:', newSettings);
+      } catch (error) {
+        console.error('Erro ao salvar configurações:', error);
+      }
+    }
+  };
+
+  // Funções de gerenciamento de layouts
+  const loadLayouts = () => {
+    const savedReceiptLayout = localStorage.getItem('receiptLayout');
+    const savedReportLayout = localStorage.getItem('reportLayout');
     
-    // Fechar a janela após a impressão
-    if (printWindow) {
-      printWindow.onafterprint = function() {
-        printWindow.close();
-      };
+    if (savedReceiptLayout) {
+      setReceiptLayout(JSON.parse(savedReceiptLayout));
+    }
+    
+    if (savedReportLayout) {
+      setReportLayout(JSON.parse(savedReportLayout));
+    }
+  };
+
+  const saveReceiptLayout = (newLayout) => {
+    setReceiptLayout(newLayout);
+    localStorage.setItem('receiptLayout', JSON.stringify(newLayout));
+  };
+
+  const saveReportLayout = (newLayout) => {
+    setReportLayout(newLayout);
+    localStorage.setItem('reportLayout', JSON.stringify(newLayout));
+  };
+
+  const resetReceiptLayout = () => {
+    const defaultLayout = {
+      showLogo: true,
+      logoUrl: 'https://files.manuscdn.com/user_upload_by_module/session_file/310519663167076529/OMXysbRtKKLowUIC.png',
+      headerLine1: 'Rua Pinheiro Machado, 2314',
+      headerLine2: 'Centro | Caxias do Sul-RS',
+      headerLine3: 'CNPJ 62.215.724/0001-00',
+      footerText: 'SEM VALOR FISCAL',
+      fontSize: '10px',
+      showTimestamp: true
+    };
+    saveReceiptLayout(defaultLayout);
+  };
+
+  const resetReportLayout = () => {
+    const defaultLayout = {
+      showLogo: true,
+      logoUrl: 'https://files.manuscdn.com/user_upload_by_module/session_file/310519663167076529/OMXysbRtKKLowUIC.png',
+      title: 'Relatório de Estacionamento',
+      headerLine1: 'Rua Pinheiro Machado, 2314',
+      headerLine2: 'Centro | Caxias do Sul-RS',
+      headerLine3: 'CNPJ 62.215.724/0001-00',
+      fontSize: '9px',
+      showDate: true
+    };
+    saveReportLayout(defaultLayout);
+  };
+
+  // Funções para gerar preview
+  const generateReceiptPreview = () => {
+    const sampleRecord = {
+      id: 1,
+      entryTime: '08:30',
+      exitTime: '10:45',
+      totalMinutes: 135,
+      totalAmount: 21.00,
+      paymentMethod: 'Dinheiro',
+      timestamp: new Date().toLocaleString('pt-BR')
+    };
+    return generateReceiptHTML(sampleRecord);
+  };
+
+  const generateReportPreview = () => {
+    // Usar registros reais se houver, senão usar amostra
+    if (dailyRecords.length > 0) {
+      return generateReportHTML();
+    } else {
+      // Criar registros de amostra temporariamente
+      const originalRecords = dailyRecords;
+      const sampleRecords = [
+        {
+          id: 1,
+          entryTime: '08:00',
+          exitTime: '09:30',
+          totalMinutes: 90,
+          totalAmount: 15.00,
+          paymentMethod: 'Dinheiro'
+        },
+        {
+          id: 2,
+          entryTime: '10:00',
+          exitTime: '12:15',
+          totalMinutes: 135,
+          totalAmount: 21.00,
+          paymentMethod: 'Cartão'
+        }
+      ];
+      
+      // Temporariamente substituir dailyRecords para preview
+      const tempDailyRecords = dailyRecords;
+      Object.defineProperty(window, 'tempDailyRecords', { value: sampleRecords, writable: true });
+      
+      // Gerar HTML com dados de amostra
+      const totalAmount = sampleRecords.reduce((sum, record) => sum + record.totalAmount, 0);
+      const totalRecords = sampleRecords.length;
+      
+      const reportLines = sampleRecords.map(record => `
+        <div class="record">
+          <p><strong>${record.entryTime} - ${record.exitTime}</strong></p>
+          <p>Permanência: ${formatTime(record.totalMinutes)}</p>
+          <p>Valor: R$ ${record.totalAmount.toFixed(2)} (${record.paymentMethod})</p>
+          <p class="divider">- - - - - - - - - - - - - - - - - -</p>
+        </div>
+      `).join('');
+      
+      return `
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>${reportLayout.title}</title>
+    <style>
+        body {
+            font-family: monospace;
+            font-size: ${reportLayout.fontSize};
+            width: 80mm;
+            margin: 0 auto;
+            text-align: center;
+            padding: 5mm;
+        }
+        img {
+            width: 70mm;
+            margin-bottom: 3mm;
+        }
+        p {
+            margin: 1mm 0;
+        }
+        .record {
+            text-align: left;
+            margin: 2mm 0;
+        }
+        .divider {
+            text-align: center;
+        }
+        .summary {
+            margin-top: 3mm;
+            font-weight: bold;
+            border-top: 2px solid #000;
+            padding-top: 2mm;
+        }
+    </style>
+</head>
+<body>
+    <div>
+        ${reportLayout.showLogo ? `<img src="${reportLayout.logoUrl}" alt="Logo" />` : ''}
+        <p><strong>${reportLayout.title}</strong></p>
+        <p>${reportLayout.headerLine1}</p>
+        <p>${reportLayout.headerLine2}</p>
+        <p>${reportLayout.headerLine3}</p>
+        ${reportLayout.showDate ? `<p>Data: ${new Date().toLocaleDateString('pt-BR')}</p>` : ''}
+        <p style="margin-bottom: 3mm;">____________________________________</p>
+    </div>
+    
+    ${reportLines}
+    
+    <div class="summary">
+        <p>Total de Registros: ${totalRecords}</p>
+        <p>Valor Total: R$ ${totalAmount.toFixed(2)}</p>
+    </div>
+</body>
+</html>
+      `;
+    }
+  };
+
+  // Função para gerar HTML do recibo com layout configurável
+  const generateReceiptHTML = (record) => {
+    // Se houver HTML customizado, usar ele (substituindo variáveis)
+    if (receiptLayout.customHTML) {
+      return receiptLayout.customHTML
+        .replace(/\{\{entryTime\}\}/g, record.entryTime)
+        .replace(/\{\{exitTime\}\}/g, record.exitTime || '--:--')
+        .replace(/\{\{totalMinutes\}\}/g, record.totalMinutes || 0)
+        .replace(/\{\{hours\}\}/g, Math.floor((record.totalMinutes || 0) / 60))
+        .replace(/\{\{minutes\}\}/g, (record.totalMinutes || 0) % 60)
+        .replace(/\{\{totalAmount\}\}/g, record.totalAmount?.toFixed(2) || '0.00')
+        .replace(/\{\{paymentMethod\}\}/g, record.paymentMethod || 'N/A')
+        .replace(/\{\{timestamp\}\}/g, new Date().toLocaleString('pt-BR'));
+    }
+    
+    // Caso contrário, gerar HTML a partir dos campos visuais
+    return `
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Recibo de Estacionamento</title>
+    <style>
+        body {
+            font-family: monospace;
+            font-size: ${receiptLayout.fontSize};
+            width: 80mm;
+            margin: 0 auto;
+            text-align: center;
+            padding: 5mm;
+        }
+        img {
+            width: 70mm;
+            margin-bottom: 3mm;
+        }
+        p {
+            margin: 1mm 0;
+        }
+    </style>
+</head>
+<body>
+    <div>
+        ${receiptLayout.showLogo ? `<img src="${receiptLayout.logoUrl}" alt="Logo" />` : ''}
+        <p>${receiptLayout.headerLine1}</p>
+        <p>${receiptLayout.headerLine2}</p>
+        <p>${receiptLayout.headerLine3}</p>
+        <p style="margin-bottom: 3mm;"></p>
+        ${receiptLayout.showTimestamp ? `<p style="text-align: right;">${record.timestamp || new Date().toLocaleString('pt-BR')}</p>` : ''}
+        <p>____________________________________</p>
+        <p>Entrada: ${record.entryTime}</p>
+        <p>Saída: ${record.exitTime}</p>
+        <p>Permanência: ${formatTime(record.totalMinutes)}</p>
+        <p>____________________________________</p>
+        <p>Valor Total: R$ ${record.totalAmount.toFixed(2)}</p>
+        <p>Forma Pagamento: ${record.paymentMethod}</p>
+        <p>____________________________________</p>
+        <p>${receiptLayout.footerText}</p>
+    </div>
+</body>
+</html>
+      `;
+  };
+
+  const printReceipt = async (record) => {
+    try {
+      // Gerar HTML do recibo usando layout configurável
+      const receiptHTML = generateReceiptHTML(record);
+      
+      // Verificar se impressão automática está habilitada e há impressora configurada
+      if (window.electronAPI && printSettings.autoPrintReceipt && printSettings.receiptPrinter) {
+        const result = await window.electronAPI.printReceipt(receiptHTML, printSettings.receiptPrinter);
+        
+        if (!result.success) {
+          alert('Erro ao imprimir: ' + result.error);
+        }
+      } else {
+        // Fallback: abrir janela de diálogo de impressão
+        const printWindow = window.open('about:blank', '_blank', 'width=800,height=600');
+        
+        if (!printWindow || printWindow.closed) {
+          alert('Não foi possível abrir a janela de impressão.');
+          return;
+        }
+        
+        printWindow.document.open();
+        printWindow.document.write(receiptHTML);
+        printWindow.document.close();
+        
+        setTimeout(() => {
+          try {
+            printWindow.focus();
+            printWindow.print();
+            
+            setTimeout(() => {
+              if (!printWindow.closed) {
+                printWindow.close();
+              }
+            }, 1000);
+          } catch (err) {
+            console.error('Erro ao imprimir:', err);
+          }
+        }, 500);
+      }
+      
+    } catch (error) {
+      console.error('Erro em printReceipt:', error);
+      alert('Erro ao tentar imprimir: ' + error.message);
     }
   };
   
@@ -277,27 +630,146 @@ function App() {
     printReceipt(record);
   };
 
+  // Função para gerar HTML do relatório em 80mm
+  const generateReportHTML = () => {
+    const totalAmount = dailyRecords.reduce((sum, record) => sum + record.totalAmount, 0);
+    const totalRecords = dailyRecords.length;
+    
+    // Se houver HTML customizado, usar ele (substituindo variáveis)
+    if (reportLayout.customHTML) {
+      const reportLines = dailyRecords.map(record => `
+        ${record.entryTime} - ${record.exitTime} | ${formatTime(record.totalMinutes)} | R$ ${record.totalAmount.toFixed(2)} (${record.paymentMethod})
+      `).join('\n');
+      
+      return reportLayout.customHTML
+        .replace(/\{\{totalRecords\}\}/g, totalRecords)
+        .replace(/\{\{totalAmount\}\}/g, totalAmount.toFixed(2))
+        .replace(/\{\{reportLines\}\}/g, reportLines)
+        .replace(/\{\{date\}\}/g, new Date().toLocaleDateString('pt-BR'))
+        .replace(/\{\{timestamp\}\}/g, new Date().toLocaleString('pt-BR'));
+    }
+    
+    // Caso contrário, gerar HTML a partir dos campos visuais
+    // Gerar linhas do relatório
+    const reportLines = dailyRecords.map(record => `
+      <div class="record">
+        <p><strong>${record.entryTime} - ${record.exitTime}</strong></p>
+        <p>Permanência: ${formatTime(record.totalMinutes)}</p>
+        <p>Valor: R$ ${record.totalAmount.toFixed(2)} (${record.paymentMethod})</p>
+        <p class="divider">- - - - - - - - - - - - - - - - - -</p>
+      </div>
+    `).join('');
+    
+    return `
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>${reportLayout.title}</title>
+    <style>
+        body {
+            font-family: monospace;
+            font-size: ${reportLayout.fontSize};
+            width: 80mm;
+            margin: 0 auto;
+            text-align: center;
+            padding: 5mm;
+        }
+        img {
+            width: 70mm;
+            margin-bottom: 3mm;
+        }
+        p {
+            margin: 1mm 0;
+        }
+        .record {
+            text-align: left;
+            margin: 2mm 0;
+        }
+        .divider {
+            text-align: center;
+        }
+        .summary {
+            margin-top: 3mm;
+            font-weight: bold;
+            border-top: 2px solid #000;
+            padding-top: 2mm;
+        }
+    </style>
+</head>
+<body>
+    <div>
+        ${reportLayout.showLogo ? `<img src="${reportLayout.logoUrl}" alt="Logo" />` : ''}
+        <p><strong>${reportLayout.title}</strong></p>
+        <p>${reportLayout.headerLine1}</p>
+        <p>${reportLayout.headerLine2}</p>
+        <p>${reportLayout.headerLine3}</p>
+        ${reportLayout.showDate ? `<p>Data: ${new Date().toLocaleDateString('pt-BR')}</p>` : ''}
+        <p style="margin-bottom: 3mm;">____________________________________</p>
+    </div>
+    
+    ${reportLines}
+    
+    <div class="summary">
+        <p>Total de Registros: ${totalRecords}</p>
+        <p>Valor Total: R$ ${totalAmount.toFixed(2)}</p>
+    </div>
+</body>
+</html>
+    `;
+  };
+
   // Nova função para imprimir relatório de todos os registros
-  const handlePrintAllRecords = () => {
+  const handlePrintAllRecords = async () => {
     if (dailyRecords.length === 0) {
       alert("Não há registros para imprimir.");
       return;
     }
 
-    // Codificar os dados dos registros para passar via URL
-    const encodedData = encodeURIComponent(JSON.stringify(dailyRecords));
-    
-    // Criar URL para o template de relatório
-    const reportUrl = `/report-template.html?data=${encodedData}`;
-    
-    // Abrir em uma nova janela
-    const printWindow = window.open(reportUrl, '_blank');
-    
-    // Fechar a janela após a impressão
-    if (printWindow) {
-      printWindow.onafterprint = function() {
-        printWindow.close();
-      };
+    try {
+      // Gerar HTML do relatório usando layout configurável
+      const reportHTML = generateReportHTML();
+      
+      // Verificar se impressão automática está habilitada e há impressora configurada
+      if (window.electronAPI && printSettings.autoPrintReport && printSettings.reportPrinter) {
+        const result = await window.electronAPI.printReport(reportHTML, printSettings.reportPrinter);
+        
+        if (!result.success) {
+          alert('Erro ao imprimir: ' + result.error);
+        }
+      } else {
+        // Fallback: abrir janela de diálogo de impressão
+        const printWindow = window.open('about:blank', '_blank', 'width=800,height=600');
+        
+        if (!printWindow || printWindow.closed) {
+          alert('Não foi possível abrir a janela de impressão.');
+          return;
+        }
+        
+        printWindow.document.open();
+        printWindow.document.write(reportHTML);
+        printWindow.document.close();
+        
+        setTimeout(() => {
+          try {
+            printWindow.focus();
+            printWindow.print();
+            
+            setTimeout(() => {
+              if (!printWindow.closed) {
+                printWindow.close();
+              }
+            }, 1000);
+          } catch (err) {
+            console.error('Erro ao imprimir relatório:', err);
+          }
+        }, 500);
+      }
+      
+    } catch (error) {
+      console.error('Erro em handlePrintAllRecords:', error);
+      alert('Erro ao tentar imprimir relatório: ' + error.message);
     }
   };
 
@@ -350,7 +822,14 @@ function App() {
           </div>
         )}
 
-        <Tabs defaultValue="calculator" className="w-full">
+        <Tabs defaultValue="calculator" className="w-full" onValueChange={(value) => {
+          if (value === 'calculator') {
+            // Quando mudar para aba Saídas, focar no campo de entrada após um pequeno delay
+            setTimeout(() => {
+              document.getElementById('entry-time')?.focus();
+            }, 100);
+          }
+        }}>
           <TabsList className="grid w-full grid-cols-3 mb-6">
             <TabsTrigger value="calculator" className="flex items-center gap-2">
               <Calculator className="w-4 h-4" />
@@ -635,67 +1114,269 @@ function App() {
 
           {/* Aba Configurações */}
           <TabsContent value="settings">
-            <Card className="shadow-lg max-w-md mx-auto">
-              <CardHeader>
-                <CardTitle className="flex items-center gap-2">
-                  <Settings className="w-5 h-5 text-gray-600" />
-                  Configurações de Preço
-                </CardTitle>
-                <CardDescription>
-                  Ajuste o valor cobrado por período de 15 minutos
-                </CardDescription>
-              </CardHeader>
-              <CardContent className="space-y-4">
-                <div className="space-y-2">
-                  <Label htmlFor="price">Preço por Período (15 minutos)</Label>
-                  <div className="relative">
-                    <span className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-500">
-                      R$
-                    </span>
-                    <Input
-                      id="price"
-                      type="number"
-                      step="0.01"
-                      min="0"
-                      value={pricePerPeriod}
-                      onChange={(e) => setPricePerPeriod(parseFloat(e.target.value) || 0)}
-                      className="pl-10 text-lg"
-                    />
-                  </div>
-                </div>
-
-                <div className="p-4 bg-gray-50 rounded-lg">
-                  <h4 className="font-semibold mb-2">Simulação de Preços</h4>
-                  <div className="space-y-1 text-sm">
-                    <div className="flex justify-between">
-                      <span>15 min:</span>
-                      <span>R$ {pricePerPeriod.toFixed(2)}</span>
-                    </div>
-                    <div className="flex justify-between">
-                      <span>30 min:</span>
-                      <span>R$ {(pricePerPeriod * 2).toFixed(2)}</span>
-                    </div>
-                    <div className="flex justify-between">
-                      <span>1 hora:</span>
-                      <span>R$ {(pricePerPeriod * 4).toFixed(2)}</span>
-                    </div>
-                    <div className="flex justify-between">
-                      <span>2 horas:</span>
-                      <span>R$ {(pricePerPeriod * 8).toFixed(2)}</span>
+            <div className="grid gap-6 md:grid-cols-2">
+              {/* Card de Configurações de Preço */}
+              <Card className="shadow-lg">
+                <CardHeader>
+                  <CardTitle className="flex items-center gap-2">
+                    <Calculator className="w-5 h-5 text-gray-600" />
+                    Configurações de Preço
+                  </CardTitle>
+                  <CardDescription>
+                    Ajuste o valor cobrado por período de 15 minutos
+                  </CardDescription>
+                </CardHeader>
+                <CardContent className="space-y-4">
+                  <div className="space-y-2">
+                    <Label htmlFor="price">Preço por Período (15 minutos)</Label>
+                    <div className="relative">
+                      <span className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-500">
+                        R$
+                      </span>
+                      <Input
+                        id="price"
+                        type="number"
+                        step="0.01"
+                        min="0"
+                        value={pricePerPeriod}
+                        onChange={(e) => setPricePerPeriod(parseFloat(e.target.value) || 0)}
+                        className="pl-10 text-lg"
+                      />
                     </div>
                   </div>
-                </div>
 
-                <div className="text-xs text-gray-500">
-                  <p>• O valor será aplicado imediatamente aos cálculos</p>
-                  <p>• Recomendado: R$ 3,00 a R$ 8,00 por período</p>
-                  <p>• Configurações são salvas automaticamente</p>
-                </div>
-              </CardContent>
-            </Card>
+                  <div className="p-4 bg-gray-50 rounded-lg">
+                    <h4 className="font-semibold mb-2">Simulação de Preços</h4>
+                    <div className="space-y-1 text-sm">
+                      <div className="flex justify-between">
+                        <span>15 min:</span>
+                        <span>R$ {pricePerPeriod.toFixed(2)}</span>
+                      </div>
+                      <div className="flex justify-between">
+                        <span>30 min:</span>
+                        <span>R$ {(pricePerPeriod * 2).toFixed(2)}</span>
+                      </div>
+                      <div className="flex justify-between">
+                        <span>1 hora:</span>
+                        <span>R$ {(pricePerPeriod * 4).toFixed(2)}</span>
+                      </div>
+                      <div className="flex justify-between">
+                        <span>2 horas:</span>
+                        <span>R$ {(pricePerPeriod * 8).toFixed(2)}</span>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="text-xs text-gray-500">
+                    <p>• O valor será aplicado imediatamente aos cálculos</p>
+                    <p>• Recomendado: R$ 3,00 a R$ 8,00 por período</p>
+                    <p>• Configurações são salvas automaticamente</p>
+                  </div>
+                </CardContent>
+              </Card>
+
+              {/* Card de Configurações de Impressão */}
+              <Card className="shadow-lg">
+                <CardHeader>
+                  <CardTitle className="flex items-center gap-2">
+                    <Printer className="w-5 h-5 text-blue-600" />
+                    Configurações de Impressão
+                  </CardTitle>
+                  <CardDescription>
+                    Configure a impressora e impressão automática
+                  </CardDescription>
+                </CardHeader>
+                <CardContent className="space-y-4">
+                  {/* Impressora para Recibos */}
+                  <div className="space-y-2">
+                    <Label htmlFor="receipt-printer">Impressora de Recibos</Label>
+                    <select
+                      id="receipt-printer"
+                      value={printSettings.receiptPrinter || ''}
+                      onChange={(e) => handlePrintSettingChange('receiptPrinter', e.target.value)}
+                      className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    >
+                      <option value="">Selecione uma impressora</option>
+                      {printers.map((printer) => (
+                        <option key={printer.name} value={printer.name}>
+                          {printer.displayName || printer.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  {/* Impressora para Relatórios */}
+                  <div className="space-y-2">
+                    <Label htmlFor="report-printer">Impressora de Relatórios</Label>
+                    <select
+                      id="report-printer"
+                      value={printSettings.reportPrinter || ''}
+                      onChange={(e) => handlePrintSettingChange('reportPrinter', e.target.value)}
+                      className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    >
+                      <option value="">Selecione uma impressora</option>
+                      {printers.map((printer) => (
+                        <option key={printer.name} value={printer.name}>
+                          {printer.displayName || printer.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  {/* Impressão Automática */}
+                  <div className="space-y-3 pt-2">
+                    <div className="flex items-center justify-between">
+                      <Label htmlFor="auto-print-receipt" className="cursor-pointer">
+                        Imprimir recibos automaticamente
+                      </Label>
+                      <input
+                        type="checkbox"
+                        id="auto-print-receipt"
+                        checked={printSettings.autoPrintReceipt || false}
+                        onChange={(e) => handlePrintSettingChange('autoPrintReceipt', e.target.checked)}
+                        className="w-4 h-4 text-blue-600 cursor-pointer"
+                      />
+                    </div>
+                    <div className="flex items-center justify-between">
+                      <Label htmlFor="auto-print-report" className="cursor-pointer">
+                        Imprimir relatórios automaticamente
+                      </Label>
+                      <input
+                        type="checkbox"
+                        id="auto-print-report"
+                        checked={printSettings.autoPrintReport || false}
+                        onChange={(e) => handlePrintSettingChange('autoPrintReport', e.target.checked)}
+                        className="w-4 h-4 text-blue-600 cursor-pointer"
+                      />
+                    </div>
+                  </div>
+
+                  <Button
+                    onClick={loadPrinters}
+                    className="w-full"
+                    variant="outline"
+                  >
+                    Atualizar Lista de Impressoras
+                  </Button>
+
+                  <div className="text-xs text-gray-500">
+                    <p>• Impressão automática envia direto para a impressora</p>
+                    <p>• Sem impressão automática, abrirá janela de diálogo</p>
+                    <p>• Configurações são salvas automaticamente</p>
+                  </div>
+                </CardContent>
+              </Card>
+            </div>
+
+            {/* Botões para Editar Layout */}
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <Card>
+                <CardHeader>
+                  <CardTitle className="flex items-center gap-2">
+                    <FileText className="h-5 w-5" />
+                    Layout do Recibo
+                  </CardTitle>
+                </CardHeader>
+                <CardContent>
+                  <p className="text-sm text-gray-600 mb-4">
+                    Personalize o cabeçalho, rodapé e aparência dos recibos impressos.
+                  </p>
+                  <Button 
+                    onClick={() => setShowReceiptEditor(true)}
+                    className="w-full"
+                  >
+                    Editar Layout do Recibo
+                  </Button>
+                </CardContent>
+              </Card>
+
+              <Card>
+                <CardHeader>
+                  <CardTitle className="flex items-center gap-2">
+                    <FileText className="h-5 w-5" />
+                    Layout do Relatório
+                  </CardTitle>
+                </CardHeader>
+                <CardContent>
+                  <p className="text-sm text-gray-600 mb-4">
+                    Personalize o cabeçalho e aparência dos relatórios impressos.
+                  </p>
+                  <Button 
+                    onClick={() => setShowReportEditor(true)}
+                    className="w-full"
+                  >
+                    Editar Layout do Relatório
+                  </Button>
+                </CardContent>
+              </Card>
+            </div>
           </TabsContent>
         </Tabs>
       </div>
+
+      {/* Modal do Editor de Recibo */}
+      {showReceiptEditor && (
+        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
+          <div className="bg-white rounded-lg max-w-6xl w-full max-h-[90vh] overflow-auto">
+            <div className="sticky top-0 bg-white border-b p-4 flex justify-between items-center">
+              <h2 className="text-xl font-bold">Editor de Layout do Recibo</h2>
+              <Button 
+                variant="ghost" 
+                onClick={() => setShowReceiptEditor(false)}
+                className="text-gray-500 hover:text-gray-700"
+              >
+                ✕ Fechar
+              </Button>
+            </div>
+            <div className="p-6">
+              <LayoutEditor
+                mode="receipt"
+                receiptLayout={receiptLayout}
+                onReceiptLayoutChange={saveReceiptLayout}
+                onResetReceiptLayout={resetReceiptLayout}
+                generateReceiptPreview={generateReceiptPreview}
+                onSaveCustomHTML={(html) => {
+                  const newLayout = { ...receiptLayout, customHTML: html };
+                  setReceiptLayout(newLayout);
+                  localStorage.setItem('receipt-layout', JSON.stringify(newLayout));
+                }}
+              />
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Modal do Editor de Relatório */}
+      {showReportEditor && (
+        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
+          <div className="bg-white rounded-lg max-w-6xl w-full max-h-[90vh] overflow-auto">
+            <div className="sticky top-0 bg-white border-b p-4 flex justify-between items-center">
+              <h2 className="text-xl font-bold">Editor de Layout do Relatório</h2>
+              <Button 
+                variant="ghost" 
+                onClick={() => setShowReportEditor(false)}
+                className="text-gray-500 hover:text-gray-700"
+              >
+                ✕ Fechar
+              </Button>
+            </div>
+            <div className="p-6">
+              <LayoutEditor
+                mode="report"
+                reportLayout={reportLayout}
+                onReportLayoutChange={saveReportLayout}
+                onResetReportLayout={resetReportLayout}
+                generateReportPreview={generateReportPreview}
+                onSaveCustomHTML={(html) => {
+                  const newLayout = { ...reportLayout, customHTML: html };
+                  setReportLayout(newLayout);
+                  localStorage.setItem('report-layout', JSON.stringify(newLayout));
+                }}
+              />
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   )
 }

@@ -1,0 +1,265 @@
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
+import { Label } from "@/components/ui/label"
+import { Input } from "@/components/ui/input"
+import { Button } from "@/components/ui/button"
+import { Checkbox } from "@/components/ui/checkbox"
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
+
+export function LayoutEditor({ 
+  receiptLayout, 
+  reportLayout, 
+  onReceiptLayoutChange, 
+  export function LayoutEditor({
+  mode = 'both', // 'receipt', 'report', ou 'both'
+  receiptLayout,
+  reportLayout,
+  onReceiptLayoutChange,
+  onReportLayoutChange,
+  onResetReceiptLayout,
+  onResetReportLayout,
+  generateReceiptPreview,
+  generateReportPreview
+}) {
+  // Se mode for específico, renderiza apenas aquele editor
+  if (mode === 'receipt') {
+    return (
+      <div className="grid grid-cols-2 gap-6">
+        {/* Formulário de Edição */}
+        <div className="space-y-4">iv className="space-y-6">
+              {/* Formulário de Edição */}
+              <div className="space-y-4">
+                <h3 className="font-semibold text-lg">Editar Layout do Recibo</h3>
+                
+                <div className="flex items-center space-x-2">
+                  <Checkbox
+                    id="receipt-showLogo"
+                    checked={receiptLayout.showLogo}
+                    onCheckedChange={(checked) =>
+                      onReceiptLayoutChange({ ...receiptLayout, showLogo: checked })
+                    }
+                  />
+                  <Label htmlFor="receipt-showLogo">Mostrar Logo</Label>
+                </div>
+
+                {receiptLayout.showLogo && (
+                  <div className="space-y-2">
+                    <Label htmlFor="receipt-logoUrl">URL do Logo</Label>
+                    <Input
+                      id="receipt-logoUrl"
+                      value={receiptLayout.logoUrl}
+                      onChange={(e) =>
+                        onReceiptLayoutChange({ ...receiptLayout, logoUrl: e.target.value })
+                      }
+                      placeholder="https://..."
+                    />
+                  </div>
+                )}
+
+                <div className="space-y-2">
+                  <Label htmlFor="receipt-headerLine1">Cabeçalho - Linha 1</Label>
+                  <Input
+                    id="receipt-headerLine1"
+                    value={receiptLayout.headerLine1}
+                    onChange={(e) =>
+                      onReceiptLayoutChange({ ...receiptLayout, headerLine1: e.target.value })
+                    }
+                  />
+                </div>
+
+                <div className="space-y-2">
+                  <Label htmlFor="receipt-headerLine2">Cabeçalho - Linha 2</Label>
+                  <Input
+                    id="receipt-headerLine2"
+                    value={receiptLayout.headerLine2}
+                    onChange={(e) =>
+                      onReceiptLayoutChange({ ...receiptLayout, headerLine2: e.target.value })
+                    }
+                  />
+                </div>
+
+                <div className="space-y-2">
+                  <Label htmlFor="receipt-headerLine3">Cabeçalho - Linha 3</Label>
+                  <Input
+                    id="receipt-headerLine3"
+                    value={receiptLayout.headerLine3}
+                    onChange={(e) =>
+                      onReceiptLayoutChange({ ...receiptLayout, headerLine3: e.target.value })
+                    }
+                  />
+                </div>
+
+                <div className="space-y-2">
+                  <Label htmlFor="receipt-footerText">Texto do Rodapé</Label>
+                  <Input
+                    id="receipt-footerText"
+                    value={receiptLayout.footerText}
+                    onChange={(e) =>
+                      onReceiptLayoutChange({ ...receiptLayout, footerText: e.target.value })
+                    }
+                  />
+                </div>
+
+                <div className="space-y-2">
+                  <Label htmlFor="receipt-fontSize">Tamanho da Fonte</Label>
+                  <Input
+                    id="receipt-fontSize"
+                    value={receiptLayout.fontSize}
+                    onChange={(e) =>
+                      onReceiptLayoutChange({ ...receiptLayout, fontSize: e.target.value })
+                    }
+                    placeholder="10px"
+                  />
+                </div>
+
+                <div className="flex items-center space-x-2">
+                  <Checkbox
+                    id="receipt-showTimestamp"
+                    checked={receiptLayout.showTimestamp}
+                    onCheckedChange={(checked) =>
+                      onReceiptLayoutChange({ ...receiptLayout, showTimestamp: checked })
+                    }
+                  />
+                  <Label htmlFor="receipt-showTimestamp">Mostrar Data/Hora</Label>
+                </div>
+
+                <Button onClick={onResetReceiptLayout} variant="outline" className="w-full">
+                  Restaurar Padrão
+                </Button>
+              </div>
+
+              {/* Preview */}
+              <div className="space-y-4 mt-6">
+                <h3 className="font-semibold text-lg">Preview do Recibo</h3>
+                <div className="flex justify-center">
+                  <div 
+                    className="border rounded p-4 bg-white overflow-auto max-h-[600px]"
+                    style={{ width: '80mm' }}
+                    dangerouslySetInnerHTML={{ __html: generateReceiptPreview() }}
+                  />
+                </div>
+              </div>
+            </div>
+          </TabsContent>
+
+          {/* Editor de Relatório */}
+          <TabsContent value="report">
+            <div className="space-y-6">
+              {/* Formulário de Edição */}
+              <div className="space-y-4">
+                <h3 className="font-semibold text-lg">Editar Layout do Relatório</h3>
+                
+                <div className="flex items-center space-x-2">
+                  <Checkbox
+                    id="report-showLogo"
+                    checked={reportLayout.showLogo}
+                    onCheckedChange={(checked) =>
+                      onReportLayoutChange({ ...reportLayout, showLogo: checked })
+                    }
+                  />
+                  <Label htmlFor="report-showLogo">Mostrar Logo</Label>
+                </div>
+
+                {reportLayout.showLogo && (
+                  <div className="space-y-2">
+                    <Label htmlFor="report-logoUrl">URL do Logo</Label>
+                    <Input
+                      id="report-logoUrl"
+                      value={reportLayout.logoUrl}
+                      onChange={(e) =>
+                        onReportLayoutChange({ ...reportLayout, logoUrl: e.target.value })
+                      }
+                      placeholder="https://..."
+                    />
+                  </div>
+                )}
+
+                <div className="space-y-2">
+                  <Label htmlFor="report-title">Título</Label>
+                  <Input
+                    id="report-title"
+                    value={reportLayout.title}
+                    onChange={(e) =>
+                      onReportLayoutChange({ ...reportLayout, title: e.target.value })
+                    }
+                  />
+                </div>
+
+                <div className="space-y-2">
+                  <Label htmlFor="report-headerLine1">Cabeçalho - Linha 1</Label>
+                  <Input
+                    id="report-headerLine1"
+                    value={reportLayout.headerLine1}
+                    onChange={(e) =>
+                      onReportLayoutChange({ ...reportLayout, headerLine1: e.target.value })
+                    }
+                  />
+                </div>
+
+                <div className="space-y-2">
+                  <Label htmlFor="report-headerLine2">Cabeçalho - Linha 2</Label>
+                  <Input
+                    id="report-headerLine2"
+                    value={reportLayout.headerLine2}
+                    onChange={(e) =>
+                      onReportLayoutChange({ ...reportLayout, headerLine2: e.target.value })
+                    }
+                  />
+                </div>
+
+                <div className="space-y-2">
+                  <Label htmlFor="report-headerLine3">Cabeçalho - Linha 3</Label>
+                  <Input
+                    id="report-headerLine3"
+                    value={reportLayout.headerLine3}
+                    onChange={(e) =>
+                      onReportLayoutChange({ ...reportLayout, headerLine3: e.target.value })
+                    }
+                  />
+                </div>
+
+                <div className="space-y-2">
+                  <Label htmlFor="report-fontSize">Tamanho da Fonte</Label>
+                  <Input
+                    id="report-fontSize"
+                    value={reportLayout.fontSize}
+                    onChange={(e) =>
+                      onReportLayoutChange({ ...reportLayout, fontSize: e.target.value })
+                    }
+                    placeholder="9px"
+                  />
+                </div>
+
+                <div className="flex items-center space-x-2">
+                  <Checkbox
+                    id="report-showDate"
+                    checked={reportLayout.showDate}
+                    onCheckedChange={(checked) =>
+                      onReportLayoutChange({ ...reportLayout, showDate: checked })
+                    }
+                  />
+                  <Label htmlFor="report-showDate">Mostrar Data</Label>
+                </div>
+
+                <Button onClick={onResetReportLayout} variant="outline" className="w-full">
+                  Restaurar Padrão
+                </Button>
+              </div>
+
+              {/* Preview */}
+              <div className="space-y-4 mt-6">
+                <h3 className="font-semibold text-lg">Preview do Relatório</h3>
+                <div className="flex justify-center">
+                  <div 
+                    className="border rounded p-4 bg-white overflow-auto max-h-[600px]"
+                    style={{ width: '80mm' }}
+                    dangerouslySetInnerHTML={{ __html: generateReportPreview() }}
+                  />
+                </div>
+              </div>
+            </div>
+          </TabsContent>
+        </Tabs>
+      </CardContent>
+    </Card>
+  )
+}

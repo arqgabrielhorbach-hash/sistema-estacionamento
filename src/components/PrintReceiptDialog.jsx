@@ -16,27 +16,60 @@ const PrintReceiptDialog = ({ isOpen, onClose, record, onPrint }) => {
   const handlePrint = () => {
     if (!record) return;
     
-    // Gerar o HTML do recibo
-    const receiptHTML = generateReceiptHTML(record);
-    
-    // Criar uma nova janela para impressão
-    const printWindow = window.open('', '_blank');
-    printWindow.document.write(receiptHTML);
-    printWindow.document.close();
-    
-    // Imprimir após carregar o conteúdo
-    printWindow.onload = function() {
-      printWindow.print();
-      printWindow.onafterprint = function() {
-        printWindow.close();
-      };
-    };
-    
-    // Chamar o callback de impressão
-    if (onPrint) onPrint();
-    
-    // Fechar o diálogo
-    onClose();
+    try {
+      // Gerar o HTML do recibo
+      const receiptHTML = generateReceiptHTML(record);
+      
+      console.log('Tentando abrir janela de impressão...');
+      
+      // Criar uma nova janela para impressão
+      const printWindow = window.open('about:blank', '_blank', 'width=800,height=600');
+      
+      console.log('Resultado do window.open:', printWindow);
+      
+      if (!printWindow || printWindow.closed) {
+        console.error('Falha ao abrir janela de impressão');
+        alert('Não foi possível abrir a janela de impressão. Verifique se popups estão permitidos.');
+        return;
+      }
+      
+      console.log('Escrevendo conteúdo na janela...');
+      printWindow.document.open();
+      printWindow.document.write(receiptHTML);
+      printWindow.document.close();
+      
+      console.log('Conteúdo escrito, aguardando carregamento...');
+      
+      // Aguardar um pouco para garantir que o conteúdo foi carregado
+      setTimeout(() => {
+        try {
+          console.log('Focando janela e iniciando impressão...');
+          printWindow.focus();
+          printWindow.print();
+          
+          console.log('Impressão iniciada');
+          
+          // Fechar após impressão
+          setTimeout(() => {
+            if (!printWindow.closed) {
+              printWindow.close();
+              console.log('Janela fechada');
+            }
+          }, 1000);
+        } catch (err) {
+          console.error('Erro ao imprimir:', err);
+        }
+      }, 500);
+      
+      // Chamar o callback de impressão
+      if (onPrint) onPrint();
+      
+      // Fechar o diálogo
+      onClose();
+    } catch (error) {
+      console.error('Erro no handlePrint:', error);
+      alert('Erro ao tentar imprimir: ' + error.message);
+    }
   };
 
   return (
